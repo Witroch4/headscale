@@ -21,7 +21,7 @@ RUN CGO_ENABLED=0 go build -trimpath \
 # Mesma base distroless da imagem oficial (KO usa gcr.io/distroless/base-debian13).
 FROM gcr.io/distroless/base-debian13:nonroot
 COPY --from=build /headscale /headscale
-COPY --from=build /src/LICENSE /LICENSE
+# LICENSE (BSD-3) permanece no fork Witroch4/headscale — o .dockerignore do upstream o exclui do contexto de build.
 EXPOSE 443 9090 50443 3478/udp
 ENTRYPOINT ["/headscale"]
 CMD ["serve"]
