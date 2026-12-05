@@ -142,6 +142,14 @@ type Node struct {
 	DeletedAt *time.Time
 
 	IsOnline *bool `gorm:"-"`
+
+	// CapVer is the capability version from the node's latest MapRequest,
+	// sent to peers as [tailcfg.Node.Cap]. Clients gate peer protocol
+	// features on it (e.g. Tailscale 1.106 hybrid WireGuard handshakes), so
+	// peers must see the node's own version, never the viewer's. 0 until the
+	// node sends a MapRequest, which clients read as "nothing new supported".
+	// Runtime-only. Backport of juanfont/headscale#3724 (0.29.8).
+	CapVer tailcfg.CapabilityVersion `gorm:"-"`
 }
 
 type Nodes []*Node
@@ -996,17 +1004,21 @@ func (nv NodeView) HasPolicyChange(other NodeView) bool {
 	return false
 }
 
-// TailNodes converts a slice of NodeViews into Tailscale tailcfg.Nodes.
+// TailNodes converts a slice of peer NodeViews into Tailscale tailcfg.Nodes.
+// Each peer carries its OWN capability version ([NodeView.CapVer]) as
+// [tailcfg.Node.Cap], never the viewer's: Tailscale 1.106+ only uses the
+// hybrid post-quantum WireGuard handshake with peers whose Cap says they
+// support it, so echoing the viewer's capver made 1.106 clients unable to
+// handshake with older peers. Backport of juanfont/headscale#3724 (0.29.8).
 func TailNodes(
 	nodes views.Slice[NodeView],
-	capVer tailcfg.CapabilityVersion,
 	primaryRouteFunc RouteFunc,
 	cfg *Config,
 ) ([]*tailcfg.Node, error) {
 	tNodes := make([]*tailcfg.Node, 0, nodes.Len())
 
 	for _, node := range nodes.All() {
-		tNode, err := node.TailNode(capVer, primaryRouteFunc, cfg)
+		tNode, err := node.TailNode(node.CapVer(), primaryRouteFunc, cfg)
 		if err != nil {
 			return nil, err
 		}

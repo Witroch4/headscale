@@ -805,6 +805,7 @@ func (s *State) BackfillNodeIPs() ([]string, error) {
 			existingNode, exists := s.nodeStore.GetNode(node.ID)
 			if exists && existingNode.Valid() {
 				node.IsOnline = ptr.To(existingNode.IsOnline().Get())
+				node.CapVer = existingNode.CapVer()
 
 				// TODO(kradalby): We should ensure we use the same hostinfo and node merge semantics
 				// when a node re-registers as we do when it sends a map request (UpdateNodeFromMapRequest).
@@ -2085,6 +2086,7 @@ func (s *State) UpdateNodeFromMapRequest(id types.NodeID, req tailcfg.MapRequest
 		autoApprovedRoutes []netip.Prefix
 		endpointChanged    bool
 		derpChanged        bool
+		capVerChanged      bool
 	)
 	// We need to ensure we update the node as it is in the NodeStore at
 	// the time of the request.
@@ -2107,9 +2109,16 @@ func (s *State) UpdateNodeFromMapRequest(id types.NodeID, req tailcfg.MapRequest
 		// Re-check hostinfoChanged after potential NetInfo preservation
 		hostinfoChanged = !hostinfoEqual(currentNode.View(), req.Hostinfo)
 
+		// Peers read the node's own capability version as tailcfg.Node.Cap
+		// (Tailscale 1.106+ gates the hybrid WireGuard handshake on it), so
+		// record it on every MapRequest; a change forces a full resend.
+		// Backport of juanfont/headscale#3724 (0.29.8).
+		capVerChanged = currentNode.CapVer != req.Version
+		currentNode.CapVer = req.Version
+
 		// If there is no changes and nothing to save,
 		// return early.
-		if peerChangeEmpty(peerChange) && !hostinfoChanged {
+		if peerChangeEmpty(peerChange) && !hostinfoChanged && !capVerChanged {
 			return
 		}
 
@@ -2226,7 +2235,7 @@ func (s *State) UpdateNodeFromMapRequest(id types.NodeID, req tailcfg.MapRequest
 
 	// Determine the most specific change type based on what actually changed.
 	// This allows us to send lightweight patch updates instead of full map responses.
-	return buildMapRequestChangeResponse(id, updatedNode, hostinfoChanged, endpointChanged, derpChanged)
+	return buildMapRequestChangeResponse(id, updatedNode, hostinfoChanged || capVerChanged, endpointChanged, derpChanged)
 }
 
 // buildMapRequestChangeResponse determines the appropriate response type for a MapRequest update.

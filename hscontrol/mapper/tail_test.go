@@ -300,3 +300,35 @@ func TestNodeExpiry(t *testing.T) {
 		})
 	}
 }
+
+// TestTailNodesPeerOwnCapVer guards the backport of juanfont/headscale#3724: each
+// peer is sent with its own capability version, never the viewer's. Tailscale
+// 1.106 only uses the hybrid post-quantum WireGuard handshake with peers whose
+// Cap is high enough, so echoing the viewer's capver broke 1.106 <-> older pairs.
+func TestTailNodesPeerOwnCapVer(t *testing.T) {
+	peers := types.Nodes{
+		{ID: 1, GivenName: "pi-1-98", CapVer: 122},
+		{ID: 2, GivenName: "mac-1-106", CapVer: 152},
+		{ID: 3, GivenName: "never-sent-maprequest"},
+	}
+
+	got, err := types.TailNodes(
+		peers.ViewSlice(),
+		func(types.NodeID) []netip.Prefix { return nil },
+		&types.Config{BaseDomain: "hs.internal"},
+	)
+	if err != nil {
+		t.Fatalf("TailNodes() error = %v", err)
+	}
+
+	want := map[tailcfg.NodeID]tailcfg.CapabilityVersion{1: 122, 2: 152, 3: 0}
+	if len(got) != len(want) {
+		t.Fatalf("TailNodes() returned %d nodes, want %d", len(got), len(want))
+	}
+
+	for _, tn := range got {
+		if tn.Cap != want[tn.ID] {
+			t.Errorf("peer %d Cap = %d, want its own capver %d", tn.ID, tn.Cap, want[tn.ID])
+		}
+	}
+}

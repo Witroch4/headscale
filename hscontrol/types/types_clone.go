@@ -106,6 +106,7 @@ var _NodeCloneNeedsRegeneration = Node(struct {
 	UpdatedAt      time.Time
 	DeletedAt      *time.Time
 	IsOnline       *bool
+	CapVer         tailcfg.CapabilityVersion
 }{})
 
 // Clone makes a deep copy of PreAuthKey.

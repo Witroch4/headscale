@@ -260,6 +260,10 @@ func (v NodeView) DeletedAt() views.ValuePointer[time.Time] {
 
 func (v NodeView) IsOnline() views.ValuePointer[bool] { return views.ValuePointerOf(v.ж.IsOnline) }
 
+// CapVer is the capability version from the node's latest MapRequest,
+// sent to peers as [tailcfg.Node.Cap]. Runtime-only.
+func (v NodeView) CapVer() tailcfg.CapabilityVersion { return v.ж.CapVer }
+
 func (v NodeView) String() string { return v.ж.String() }
 
 // A compilation failure here means this code must be regenerated, with the command at the top of this file.
@@ -287,6 +291,7 @@ var _NodeViewNeedsRegeneration = Node(struct {
 	UpdatedAt      time.Time
 	DeletedAt      *time.Time
 	IsOnline       *bool
+	CapVer         tailcfg.CapabilityVersion
 }{})
 
 // View returns a read-only view of PreAuthKey.
